@@ -57,7 +57,7 @@ split that holds out whole drivers.
 |---|---|---|
 | 1 | Baseline CNN | Done on the driver-wise split (1 seed) |
 | 2 | Transfer learning | All 4 runs done on the driver-wise split (1 seed); confusion matrix for the best model in notebook 03 |
-| 3 | Random vs driver-wise split | Notebook 04 ready; no random-split runs yet |
+| 3 | Random vs driver-wise split | Baseline and both fine-tuned models done on the random split (1 seed); notebook 04 |
 | 4 | Grad-CAM | Not started |
 
 ## Results so far
@@ -86,6 +86,28 @@ What the numbers show so far:
   and its weakest class is c9 "talking to passenger" (40% recall, mostly confused with c7 and c8).
   See `figures/baseline_confusion.png`.
 - All results come from a single seed, so small differences between models are not yet reliable.
+
+### Experiment 3: random split vs driver-wise split
+
+The same models, settings and seed, trained on `splits/random.csv`, where all 26 drivers appear
+in train, val and test. Random-split numbers are copied from `results/*_random.json`.
+Inflation is random-split test accuracy minus driver-wise test accuracy.
+
+| Model | Driver-wise test acc | Random test acc | Random test macro-F1 | Inflation |
+|---|---|---|---|---|
+| Baseline CNN | 0.777 | 0.996 | 0.996 | +21.9 pts |
+| ResNet-18, fine-tuned | 0.884 | 0.994 | 0.994 | +11.0 pts |
+| MobileNetV2, fine-tuned | 0.800 ¹ | 0.997 | 0.997 | +19.7 pts |
+
+![Random vs driver-wise](figures/split_comparison.png)
+
+- On a random split every model scores above 99%, and the three models look the same. With
+  held-out drivers, they are 11–22 points lower and clearly differ.
+- The from-scratch baseline gains the most from leakage (+21.9), consistent with it memorising
+  driver and scene appearance rather than the pose. Fine-tuned ResNet-18 gains the least.
+- The frozen-backbone runs were not repeated on the random split.
+- Random-split runs are in `results/*_random.json`. Best epochs: baseline 12/15, ResNet-18
+  3/8 (early stop), MobileNetV2 12/15. Checkpoints stay in the team Drive folder.
 
 ## Getting the data
 
