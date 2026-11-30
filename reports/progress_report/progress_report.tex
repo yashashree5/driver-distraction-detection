@@ -1,0 +1,174 @@
+\documentclass[conference,onecolumn,10pt]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../../figures/}}
+
+\begin{document}
+
+\title{\huge How Much Does a Random Split Inflate Accuracy?\\Driver-Held-Out Evaluation of Distracted-Driver Classifiers\\[2pt]\Large Progress Report}
+
+\author{\IEEEauthorblockN{Srinidhi Gowda, Yashashree Shinde, Sreeram Achutuni, Saketh Marru}
+\IEEEauthorblockA{Deep Learning Final Project, San Jos\'e State University}}
+
+\maketitle
+
+\begin{abstract}
+We classify dashboard-camera images from the State Farm Distracted Driver dataset into ten
+behaviour classes and measure how much a random image split overstates accuracy compared with
+a split that holds out whole drivers. Three of four planned experiments are complete. On four
+unseen test drivers, a from-scratch CNN reaches 77.7\% accuracy and a fine-tuned ResNet-18
+reaches 88.4\%; frozen ImageNet backbones score only 42--45\%. Trained on a random split with
+the same settings, the same models reach 99.4--99.7\%, an inflation of 11--22 percentage points.
+All results are from one seed; Grad-CAM analysis remains.
+\end{abstract}
+
+\section{Introduction}
+Distracted-driving classifiers are deployed on drivers they were never trained on. The
+State Farm dataset~\cite{statefarm} consists of video frames, so images of the same driver are
+nearly identical. A random split places frames of every driver in both training and test sets,
+letting a model succeed by recognising the driver and the scene rather than the behaviour.
+\textbf{Research question:} how large is the accuracy gap between a random split and a
+driver-wise split, and does it differ between a from-scratch CNN and transfer-learned models?
+\textbf{Hypotheses:} (H1) every model scores substantially higher on a random split;
+(H2) fine-tuned ImageNet backbones generalise to new drivers better than a from-scratch CNN;
+(H3) the from-scratch CNN benefits most from leakage.
+
+\section{Data and Evaluation Protocol}
+We use the 22,424 labeled training images (640$\times$480 RGB) from 26 drivers
+(346--1,237 images each). Classes range from 1,911 (c8) to 2,489 (c0) images, so a
+majority-class guess scores 11.1\%. The classes are c0 safe driving, c1/c3 texting
+(right/left), c2/c4 phone call (right/left), c5 radio, c6 drinking, c7 reaching behind,
+c8 hair and makeup, and c9 talking to passenger. EDA found no missing values or duplicate files.
+
+Two fixed split files with identical sizes are used by every run
+(train 15,568 / val 3,414 / test 3,442 images). In the \emph{driver-wise} split, train holds 18
+drivers, val holds p021, p035, p041 and p045, and test holds p024, p042, p047 and p050. The
+drivers were chosen from 2,000 random draws (seed 42) to best match the target image share and
+class mix; model accuracy was never used. The \emph{random} split is stratified by class, and all
+26 drivers appear in all three parts. The main metric is accuracy on the driver-wise test
+drivers; we also report macro-F1, log loss and per-driver accuracy.
+
+\section{Methods}
+\textbf{Models.} The baseline CNN has four blocks of two 3$\times$3 conv--BatchNorm--ReLU layers
+and a max-pool (32/64/128/256 channels), then global average pooling, dropout 0.5 and a linear
+layer (1.18\,M parameters, no pretraining). ResNet-18~\cite{resnet} (11.2\,M) and
+MobileNetV2~\cite{mobilenetv2} (2.2\,M) use ImageNet-1k weights with a new 10-way head, either
+\emph{frozen} (head only) or \emph{fine-tuned} (all layers, backbone at 10\% of the head
+learning rate).
+
+\textbf{Training.} All runs share one configuration in PyTorch~\cite{pytorch}: 224$\times$224 input,
+ImageNet normalisation, AdamW (lr $10^{-3}$, weight decay $10^{-4}$), cosine schedule, batch 32,
+cross-entropy, at most 15 epochs, and early stopping with patience 5 on validation accuracy,
+restoring the best-validation checkpoint. Augmentation is a random resized crop (scale 0.8--1.0),
+$\pm10^\circ$ rotation and colour jitter; horizontal flips are excluded because they swap the
+left/right classes. Every run uses seed 42 on a Colab Tesla T4 (about 45 minutes per run).
+
+\section{Results}
+\subsection{Experiments 1 and 2: driver-wise split}
+Table~\ref{tab:driverwise} lists all five driver-wise runs. Fine-tuned ResNet-18 is best, 10.7
+points above the baseline, which supports H2 for ResNet-18 (MobileNetV2 gains only 2.3 points).
+Frozen backbones fall below the baseline: their training accuracy rises to 0.83--0.85 while
+validation stays at 0.50--0.59, so ImageNet features alone do not separate the driver poses.
+Every model scores 6--17 points lower on test than on validation, which shows how strongly the
+choice of four held-out drivers affects the result.
+
+\begin{table}[h]
+\centering
+\caption{Driver-wise split (seed 42, one run each). Best epoch chosen on validation accuracy.}
+\label{tab:driverwise}
+\begin{tabular}{lrcccccc}
+\toprule
+Model & Trainable params & Best epoch & Val acc & Test acc & Test macro-F1 & Test log loss \\
+\midrule
+Baseline CNN (scratch)   & 1,175,786  & 10/15 & 0.877 & 0.777 & 0.781 & 0.685 \\
+ResNet-18, frozen        & 5,130      & 9/14  & 0.551 & 0.446 & 0.433 & 1.704 \\
+ResNet-18, fine-tuned    & 11,181,642 & 14/15 & \textbf{0.941} & \textbf{0.884} & \textbf{0.883} & \textbf{0.553} \\
+MobileNetV2, frozen      & 12,810     & 13/15 & 0.590 & 0.422 & 0.393 & 1.732 \\
+MobileNetV2, fine-tuned  & 2,236,682  & 9/14  & 0.903 & 0.800$^\ast$ & 0.808 & 0.779 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^\ast$A notebook summary reports 0.770 for this run; under investigation (Section~\ref{sec:limits}).}
+\end{tabular}
+\end{table}
+
+\subsection{Experiment 3: random split vs driver-wise split}
+We retrained the baseline and both fine-tuned models on the random split with identical
+settings, so the split is the only change. Table~\ref{tab:leak} and Fig.~\ref{fig:leak} show
+the result. On the random split all three models exceed 99\% and are indistinguishable; on new
+drivers they lose 11--22 points and clearly differ (H1 supported). The baseline gains the most
+(+21.9 points), consistent with memorising driver and scene appearance (H3 supported).
+Fine-tuned ResNet-18 gains the least (+11.0). Leakage also hides model differences: on the
+random split ResNet-18 reached 0.993 validation accuracy after 3 epochs and stopped early.
+
+\begin{table}[h]
+\centering
+\caption{Test accuracy on the random split vs the driver-wise split (seed 42).}
+\label{tab:leak}
+\begin{tabular}{lccccc}
+\toprule
+Model & Driver-wise acc & Random acc & Random macro-F1 & Random best epoch & Inflation (pts) \\
+\midrule
+Baseline CNN            & 0.777 & 0.996 & 0.996 & 12/15 & +21.9 \\
+ResNet-18, fine-tuned   & 0.884 & 0.994 & 0.994 & 3/8   & +11.0 \\
+MobileNetV2, fine-tuned & 0.800 & 0.997 & 0.997 & 12/15 & +19.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\linewidth]{split_comparison.png}
+\caption{Test accuracy on unseen drivers (driver-wise) vs seen drivers (random split).}
+\label{fig:leak}
+\end{figure}
+
+\subsection{Error analysis (baseline, test drivers)}
+One driver dominates the error: test accuracy is 0.929 for p042, 0.862 for p024, 0.831 for
+p047 and only 0.475 for p050. The weakest class is c9 ``talking to passenger'' (recall 0.40),
+confused with c7 reaching behind (37\%) and c8 hair and makeup (23\%); 22\% of c0 safe driving
+is predicted as c9. These classes share a head turned right with nothing in the hands. The
+strongest class is c7 (recall 0.98) (Fig.~\ref{fig:cm}).
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.8\linewidth]{baseline_confusion.png}
+\caption{Baseline CNN confusion matrix on the four driver-wise test drivers.}
+\label{fig:cm}
+\end{figure}
+
+\section{Limitations and Open Issues}
+\label{sec:limits}
+(1) \emph{Test set use:} test metrics were computed after every run. Model selection used only
+validation accuracy and no hyperparameters were tuned, but from now on we will select and
+report on validation and freeze the test numbers above. (2) \emph{One seed:} differences of a
+few points between models are not yet reliable. (3) \emph{MobileNetV2 discrepancy:} the result
+file (0.800) and a notebook summary (0.770) disagree; the stored file matches the Drive copy, so
+we will re-run to determine which is correct. (4) \emph{Unmatched comparisons:} baseline and
+transfer models differ in pretraining, and frozen backbones still update BatchNorm statistics,
+so ``frozen'' is not a strict linear probe. (5) Validation macro-F1 has not yet been logged.
+
+\section{Remaining Work}
+(a) Experiment 4: Grad-CAM~\cite{gradcam} heatmaps for the baseline and fine-tuned ResNet-18 on
+correct and incorrect validation images, to test whether the models attend to hands, phone and
+head pose or to background. (b) Two more seeds for the main models (about 4\,h of T4 time).
+(c) Sanity checks: initial loss $\approx \ln 10 = 2.30$, overfitting a 32-image batch, and
+validation macro-F1 from saved checkpoints. (d) Per-driver analysis of p050 for all models.
+
+\section*{Team Contributions}
+S.~Gowda: EDA, split generation, data loaders and unit tests (completed).
+S.~Achutuni: baseline CNN, training loop and evaluation code, Experiment 1 (completed).
+Y.~Shinde: transfer-learning models, Colab pipeline, Experiments 2 and 3 (completed).
+S.~Marru: Grad-CAM analysis, Experiment 4 (in progress).
+
+\begin{thebibliography}{1}
+\bibitem{statefarm} State Farm, ``State Farm Distracted Driver Detection,'' Kaggle, 2016. [Online]. Available:\\
+\url{https://www.kaggle.com/competitions/state-farm-distracted-driver-detection}
+\bibitem{resnet} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. CVPR}, 2016, pp. 770--778.
+\bibitem{mobilenetv2} M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, and L.-C. Chen, ``MobileNetV2: Inverted residuals and linear bottlenecks,'' in \emph{Proc. CVPR}, 2018, pp. 4510--4520.
+\bibitem{gradcam} R. R. Selvaraju \emph{et al.}, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proc. ICCV}, 2017, pp. 618--626.
+\bibitem{pytorch} A. Paszke \emph{et al.}, ``PyTorch: An imperative style, high-performance deep learning library,'' in \emph{Proc. NeurIPS}, 2019.
+\end{thebibliography}
+
+\end{document}
