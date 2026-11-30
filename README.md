@@ -40,7 +40,8 @@ split that holds out whole drivers.
 │   ├── 00_eda.ipynb                  dataset exploration, writes figures/eda_*.png
 │   ├── 01_baseline_cnn.ipynb         Experiment 1
 │   ├── 02_transfer_learning.ipynb    Experiment 2 (Colab)
-│   └── 03_transfer_confusion.ipynb   confusion matrix + predictions for fine-tuned ResNet-18 (Colab)
+│   ├── 03_transfer_confusion.ipynb   confusion matrix + predictions for fine-tuned ResNet-18 (Colab)
+│   └── 04_random_vs_driverwise.ipynb Experiment 3 (Colab)
 ├── results/           one JSON per run: args, per-epoch history, test metrics
 ├── figures/           every plot that goes in the slides
 ├── tests/             unit tests (pytest)
@@ -56,7 +57,7 @@ split that holds out whole drivers.
 |---|---|---|
 | 1 | Baseline CNN | Done on the driver-wise split (1 seed) |
 | 2 | Transfer learning | All 4 runs done on the driver-wise split (1 seed); confusion matrix for the best model in notebook 03 |
-| 3 | Random vs driver-wise split | Not started (no random-split runs yet) |
+| 3 | Random vs driver-wise split | Notebook 04 ready; no random-split runs yet |
 | 4 | Grad-CAM | Not started |
 
 ## Results so far
