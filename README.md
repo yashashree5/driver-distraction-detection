@@ -41,7 +41,8 @@ split that holds out whole drivers.
 │   ├── 01_baseline_cnn.ipynb         Experiment 1
 │   ├── 02_transfer_learning.ipynb    Experiment 2 (Colab)
 │   ├── 03_transfer_confusion.ipynb   confusion matrix + predictions for fine-tuned ResNet-18 (Colab)
-│   └── 04_random_vs_driverwise.ipynb Experiment 3 (Colab)
+│   ├── 04_random_vs_driverwise.ipynb Experiment 3 (Colab)
+│   └── 05_progress_checks.ipynb      sanity checks + validation metrics, no training (Colab)
 ├── results/           one JSON per run: args, per-epoch history, test metrics
 ├── figures/           every plot that goes in the slides
 ├── tests/             unit tests (pytest)
@@ -108,6 +109,67 @@ Inflation is random-split test accuracy minus driver-wise test accuracy.
 - The frozen-backbone runs were not repeated on the random split.
 - Random-split runs are in `results/*_random.json`. Best epochs: baseline 12/15, ResNet-18
   3/8 (early stop), MobileNetV2 12/15. Checkpoints stay in the team Drive folder.
+
+### Progress checks (notebook 05)
+
+`notebooks/05_progress_checks.ipynb` re-checks the pipeline and the saved checkpoints without
+training anything and without touching the test split. Full numbers are written to
+`results/progress_checks.json` in the team Drive folder.
+
+**Data checks**
+
+- Both split files have all 22,424 images once: 15,568 train, 3,414 val, 3,442 test.
+- Driver-wise split: 18 / 4 / 4 drivers in train / val / test, with no driver in two splits.
+  Random split: all 26 drivers in every split.
+- Every image was decoded: 0 unreadable or not 640×480 RGB, 0 byte-identical duplicates.
+- A training batch is `(32, 3, 224, 224)` float32 with int64 labels in 0–9, and its values stay
+  inside the range ImageNet normalisation allows (−2.118 to 2.640). See `figures/sample_batch.png`.
+
+**Model sanity checks**
+
+- Initial loss of untrained models on 512 validation images (expected ln 10 = 2.303):
+  baseline 2.303, ResNet-18 2.559, MobileNetV2 2.325.
+- The baseline CNN memorises 32 fixed training images: 100% accuracy by step 75, loss 0.0014
+  at step 300.
+
+**Validation metrics, recomputed from the checkpoints**
+
+Accuracy was cross-checked with scikit-learn and macro-F1 by hand from the confusion matrix;
+both match `eval.py`. Drive holds several copies of most checkpoints; for every run the copy
+without a `(n)` suffix is the one whose validation accuracy matches the result JSON.
+
+| Run | Split | Best epoch | Val acc | Val macro-F1 | Val log loss | Trainable params |
+|---|---|---|---|---|---|---|
+| Baseline CNN | driver-wise | – ² | 0.877 ² | – | – | 1,175,786 |
+| ResNet-18, frozen | driver-wise | 9 | 0.551 | 0.532 | 1.499 | 5,130 |
+| **ResNet-18, fine-tuned** | driver-wise | 14 | **0.941** | **0.940** | **0.245** | 11,181,642 |
+| MobileNetV2, frozen | driver-wise | 13 | 0.590 | 0.592 | 1.196 | 12,810 |
+| MobileNetV2, fine-tuned | driver-wise | 9 | 0.903 | 0.904 | 0.376 | 2,236,682 |
+| Baseline CNN | random | 12 | 0.994 | 0.993 | 0.023 | 1,175,786 |
+| ResNet-18, fine-tuned | random | 3 | 0.993 | 0.993 | 0.023 | 11,181,642 |
+| MobileNetV2, fine-tuned | random | 12 | 0.993 | 0.993 | 0.031 | 2,236,682 |
+
+² No `baseline_driverwise*.pt` checkpoint was found in Drive, so this run was not re-evaluated;
+the value is from `results/baseline_driverwise.json`.
+
+The 11 copies of the fine-tuned MobileNetV2 checkpoint score between 0.838 and 0.919 on
+validation, which likely explains the 0.770 vs 0.800 test accuracy mismatch in footnote ¹.
+
+CPU inference at batch size 1 (Colab, 2 threads): baseline 158.9 ms, ResNet-18 82.3 ms,
+MobileNetV2 34.9 ms per image. This run had no GPU, so there are no T4 timings yet.
+
+**Error analysis (fine-tuned ResNet-18, validation drivers)**
+
+![Validation confusion matrix](figures/resnet18_fine_tuned_driverwise_val_confusion.png)
+
+- Weakest classes: c9 "talking to passenger" (F1 0.806), c8 "hair and makeup" (0.898),
+  c0 "safe driving" (0.901) and c5 "operating radio" (0.902).
+- Most common mistakes: c5 radio → c9 passenger (43 images), c0 safe → c8 hair/makeup (28),
+  c9 → c0 (21), c9 → c7 reaching behind (19).
+- The most confident mistakes are made with confidence 1.00, for example safe driving
+  predicted as texting (right) when the driver holds a phone low in the lap.
+
+![Annotated validation examples](figures/annotated_examples.png)
 
 ## Getting the data
 
