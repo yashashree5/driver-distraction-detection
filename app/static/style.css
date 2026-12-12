@@ -166,7 +166,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   transition: --p .4s;
 }
 .ring::before { content: ""; grid-area: 1 / 1; width: 68px; height: 68px; border-radius: 50%; background: var(--surface); }
-.ring span { grid-area: 1 / 1; position: relative; font-weight: 680; font-size: 18px; font-variant-numeric: tabular-nums; }
+.ring-text { grid-area: 1 / 1; position: relative; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.ring-text span { font-weight: 680; font-size: 17px; font-variant-numeric: tabular-nums; }
+.ring-text small { font-size: 10px; color: var(--faint); letter-spacing: .02em; }
 .ring.safe { --c: var(--safe); }
 .ring.danger { --c: var(--danger); }
 

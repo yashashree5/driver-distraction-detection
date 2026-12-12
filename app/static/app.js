@@ -137,12 +137,12 @@ function render(data) {
   const ring = $("ring");
   ring.className = `ring ${safe ? "safe" : "danger"}`;
   ring.style.setProperty("--p", (confidence * 100).toFixed(1));
-  $("ring-value").textContent = pct(confidence);
+  $("ring-value").textContent = pct(confidence, 1);
   $("verdict-code").textContent = `${predicted.code} · predicted class`;
   $("verdict-name").textContent = predicted.name[0].toUpperCase() + predicted.name.slice(1);
   const runnerUp = state.classes[data.ranking[1]];
   $("verdict-sub").textContent =
-    `${confidenceWord(confidence)}. Next most likely: ${runnerUp.name}, at ${pct(data.probabilities[data.ranking[1]])}.`;
+    `${confidenceWord(confidence)} on this image. Next most likely: ${runnerUp.name}, at ${pct(data.probabilities[data.ranking[1]], 1)}.`;
 
   // Bars, most likely first
   const list = $("bars");
@@ -173,7 +173,7 @@ function render(data) {
   const target = state.classes[data.target];
   $("explaining").innerHTML = data.target === data.predicted
     ? `Heatmap explains the prediction <b>${target.code} ${target.name}</b>. Red regions raised that score most. Computed in ${data.elapsed_ms} ms.`
-    : `Heatmap explains <b>${target.code} ${target.name}</b>, a class the model gives ${pct(data.probabilities[data.target])}, instead of the top prediction. Click the top class to go back.`;
+    : `Heatmap explains <b>${target.code} ${target.name}</b>, a class the model gives ${pct(data.probabilities[data.target], 1)}, instead of the top prediction. Click the top class to go back.`;
 }
 
 // ---------------------------------------------------------------- view controls
@@ -199,7 +199,7 @@ function showModelCard() {
   const model = state.models.find((m) => m.tag === $("model-select").value);
   if (!model) return;
   const stats = [
-    ["Test accuracy", model.test_accuracy != null ? pct(model.test_accuracy, 1) : "n/a"],
+    [model.split === "driver-wise split" ? "Accuracy, unseen drivers" : "Test accuracy (seen drivers)", model.test_accuracy != null ? pct(model.test_accuracy, 1) : "n/a"],
     ["Macro-F1", model.macro_f1 != null ? model.macro_f1.toFixed(3) : "n/a"],
     ["Split", model.split ? model.split.replace(" split", "") : "n/a"],
   ];

@@ -170,13 +170,21 @@ image against 1.8 billion for ResNet-18.
 [`app/`](app/) is a local web page for trying the models. Drop in, choose or paste a
 dashboard-camera image, and it shows:
 
-- the predicted behaviour, a "distracted" or "attentive" label, and the confidence;
+- the predicted behaviour, a "distracted" or "attentive" label, and the model's confidence for
+  this image (not its accuracy);
 - all 10 class probabilities, sorted;
 - the Grad-CAM heatmap over the image, with original, overlay and heatmap views and an opacity
   slider.
 
 Click any class to see what in the image supports it. A menu switches between models and shows
 each one's recorded accuracy on unseen drivers.
+
+![The web demo on an unseen test driver](figures/demo_main.png)
+
+It is wrong too, sometimes confidently. Here a test driver talking to the passenger is predicted
+as "hair and makeup" at 89.1%; clicking the true class shows its evidence is the turned head:
+
+![A confident mistake, with the heatmap for the true class](figures/demo_target.png)
 
 ```bash
 pip install -r requirements.txt
