@@ -13,6 +13,7 @@ split that holds out whole drivers.
 | 2 | ResNet-18 and MobileNetV2 with transfer learning, frozen vs fine-tuned | Member 3 |
 | 3 | Random split vs driver-wise split (leakage) | Member 1 |
 | 4 | Grad-CAM heatmaps | Member 4 |
+| – | Web demo (`app/`) | Member 4 |
 
 ## Classes
 
@@ -35,6 +36,8 @@ split that holds out whole drivers.
 ├── train.py           Member 2        shared training loop and CLI
 ├── eval.py            Member 2        metrics, per-class report, per-driver accuracy, confusion matrix
 ├── models.py          Members 2, 3    baseline CNN, ResNet-18, MobileNetV2, size/latency helpers
+├── gradcam.py         Member 4        Grad-CAM, checkpoint loading, report figures (Experiment 4)
+├── app/               web demo: upload an image, get the class and its Grad-CAM
 ├── splits/            driverwise.csv, random.csv (the only splits anyone uses)
 ├── notebooks/
 │   ├── 00_eda.ipynb                  dataset exploration, writes figures/eda_*.png
@@ -42,7 +45,8 @@ split that holds out whole drivers.
 │   ├── 02_transfer_learning.ipynb    Experiment 2 (Colab)
 │   ├── 03_transfer_confusion.ipynb   confusion matrix + predictions for fine-tuned ResNet-18 (Colab)
 │   ├── 04_random_vs_driverwise.ipynb Experiment 3 (Colab)
-│   └── 05_progress_checks.ipynb      sanity checks + validation metrics, no training (Colab)
+│   ├── 05_progress_checks.ipynb      sanity checks + validation metrics, no training (Colab)
+│   └── 06_gradcam.ipynb              Experiment 4: Grad-CAM figures + driver-focus numbers (Colab)
 ├── results/           one JSON per run: args, per-epoch history, test metrics
 ├── figures/           every plot that goes in the slides
 ├── tests/             unit tests (pytest)
@@ -50,7 +54,6 @@ split that holds out whole drivers.
 └── checkpoints/       NOT in git: saved models live in the shared Drive
 ```
 
-`gradcam.py` (Experiment 4) has not been added yet.
 
 ## Status
 
@@ -59,7 +62,7 @@ split that holds out whole drivers.
 | 1 | Baseline CNN | Done on the driver-wise split (1 seed) |
 | 2 | Transfer learning | All 4 runs done on the driver-wise split (1 seed); confusion matrix for the best model in notebook 03 |
 | 3 | Random vs driver-wise split | Baseline and both fine-tuned models done on the random split (1 seed); notebook 04 |
-| 4 | Grad-CAM | Not started |
+| 4 | Grad-CAM | Code, tests and notebook 06 ready; figures pending a Colab run on the real checkpoints |
 
 ## Results so far
 
@@ -205,6 +208,54 @@ drive.mount("/content/drive")
 
 Unzipping onto the Colab disk is much faster than reading 22,424 small files from Drive.
 In Colab, select **Runtime → Change runtime type → T4 GPU** (if available) before training.
+
+## Experiment 4: Grad-CAM
+
+`gradcam.py` computes Grad-CAM on the last convolutional stage of each model (baseline: last conv
+block, 14×14; ResNet-18: `layer4`, 7×7; MobileNetV2: last `features` block, 7×7). It uses the same
+test-time transform as `data.py`, and it only reads gradients of the activations, so the model's
+weights are never changed.
+
+```python
+from gradcam import GradCAM, load_checkpoint, preprocess, overlay
+model, arch = load_checkpoint("checkpoints/resnet18_fine_tuned_driverwise.pt")
+cam = GradCAM(model, arch)
+result = cam(preprocess(image))          # explains the predicted class; cam(x, 3) explains c3
+overlay(image, result.heatmap).save("cam.png")
+```
+
+To make the report figures from the test drivers (one right and one wrong example per class, plus a
+side-by-side comparison when several checkpoints are given):
+
+```bash
+python gradcam.py --checkpoint checkpoints/baseline_driverwise.pt \
+                  --checkpoint checkpoints/resnet18_fine_tuned_driverwise.pt \
+                  --checkpoint checkpoints/resnet18_fine_tuned_random.pt
+```
+
+`notebooks/06_gradcam.ipynb` does the same on Colab from the Drive checkpoints. It also measures how
+much of each heatmap falls on the driver region, to test whether the random-split model looks at the
+scenery more than the driver-wise one (the Experiment 3 story).
+
+## Web demo
+
+A local web page to try the models: drop in a dashboard-camera image, and it shows the predicted
+behaviour with its confidence, all 10 class probabilities and the Grad-CAM heatmap. Click any class to
+see what in the image supports it. You can switch between models and between the original, overlay
+and heatmap views.
+
+```bash
+pip install -r requirements.txt
+# put checkpoints from the team Drive into ./checkpoints (any <tag>.pt written by train.py), then:
+python app/server.py
+# or point it at the Drive folder directly:
+python app/server.py --checkpoint-dir "/path/to/DL Final Project/checkpoints"
+```
+
+Open http://127.0.0.1:8000. The model menu lists every checkpoint found, with its recorded test
+accuracy from `results/<tag>.json`; driver-wise models come first. Drive copies with a `(1)` suffix
+are ignored. It picks CUDA or Apple MPS if present, otherwise CPU; after the first request loads the model, each image takes well under a second.
+The test drivers' images from `data/imgs/train/` are good inputs, since no model trained on them.
 
 ## Setup
 

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Driver Distraction Detection</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='none' stroke='%234f46e5' stroke-width='4'/><circle cx='16' cy='16' r='4' fill='%234f46e5'/></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="3"/>
+        <path d="M5 17h7l4 4 4-4h7" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="16" cy="16" r="2.5" fill="currentColor"/>
+      </svg>
+      <div>
+        <h1>Driver Distraction Detection</h1>
+        <p>Classify a dashboard-camera frame and see where the model looked</p>
+      </div>
+    </div>
+    <label class="model-picker">
+      <span>Model</span>
+      <select id="model-select" disabled><option>Loading…</option></select>
+    </label>
+  </header>
+
+  <main class="layout">
+    <!-- Left: the image -->
+    <section class="card viewer-card" aria-labelledby="viewer-title">
+      <div class="card-head">
+        <h2 id="viewer-title">Image</h2>
+        <div class="view-controls" id="view-controls" hidden>
+          <div class="segmented" role="radiogroup" aria-label="View">
+            <button type="button" role="radio" data-view="original" aria-checked="false">Original</button>
+            <button type="button" role="radio" data-view="overlay" aria-checked="true">Grad-CAM</button>
+            <button type="button" role="radio" data-view="heatmap" aria-checked="false">Heatmap</button>
+          </div>
+          <button type="button" class="ghost-btn" id="replace-btn">New image</button>
+        </div>
+      </div>
+
+      <label class="dropzone" id="dropzone" tabindex="0">
+        <input type="file" id="file-input" accept="image/*" hidden>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 31V13m0 0-7 7m7-7 7 7M9 33v4a3 3 0 0 0 3 3h24a3 3 0 0 0 3-3v-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <strong>Drop a dashboard-camera image here</strong>
+        <span>or click to choose a file, or paste one with <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>V</kbd></span>
+        <small>JPG or PNG, up to 15 MB. State Farm test images work best (640×480, side view of the driver).</small>
+      </label>
+
+      <figure class="stage" id="stage" hidden>
+        <div class="stage-inner">
+          <img id="original-img" alt="Uploaded image">
+          <img id="heatmap-img" alt="Grad-CAM heatmap" class="heat">
+          <div class="busy" id="busy" hidden><span class="spinner"></span></div>
+        </div>
+        <figcaption>
+          <div class="opacity" id="opacity-row">
+            <label for="opacity">Heatmap opacity</label>
+            <input type="range" id="opacity" min="0" max="100" value="50">
+            <output id="opacity-value">50%</output>
+          </div>
+          <div class="legend" aria-hidden="true">
+            <span>low</span><i class="legend-bar"></i><span>high attention</span>
+          </div>
+          <p class="explaining" id="explaining"></p>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- Right: the result -->
+    <section class="side">
+      <div class="card verdict-card" id="verdict-card">
+        <div class="placeholder" id="verdict-placeholder">
+          <h2>Prediction</h2>
+          <p>Upload an image to see the predicted behaviour, how confident the model is, and a Grad-CAM heatmap of the regions that drove the decision.</p>
+        </div>
+        <div class="verdict" id="verdict" hidden>
+          <span class="status-pill" id="status-pill"></span>
+          <div class="verdict-main">
+            <div class="ring" id="ring" style="--p: 0">
+              <span id="ring-value">0%</span>
+            </div>
+            <div>
+              <p class="eyebrow" id="verdict-code"></p>
+              <h2 class="verdict-name" id="verdict-name"></h2>
+              <p class="muted" id="verdict-sub"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="classes-card" hidden>
+        <div class="card-head">
+          <h2>All classes</h2>
+          <span class="hint">Click a class to explain it</span>
+        </div>
+        <ol class="bars" id="bars"></ol>
+      </div>
+
+      <div class="card model-card" id="model-card" hidden>
+        <h2>About this model</h2>
+        <dl class="stats" id="model-stats"></dl>
+        <p class="footnote">Accuracy is measured on drivers the model never saw in training. On a random split, the same models score above 99% because they recognise the drivers rather than the behaviour (Experiment 3).</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="empty-state card" id="no-models" hidden>
+    <h2>No trained models found</h2>
+    <p>The server looks for checkpoints written by <code>train.py</code> in:</p>
+    <pre id="ckpt-dir"></pre>
+    <p>Copy them from the team Drive folder (for example <code>resnet18_fine_tuned_driverwise.pt</code>) into that folder, or restart the server with:</p>
+    <pre>python app/server.py --checkpoint-dir "/path/to/DL Final Project/checkpoints"</pre>
+    <p>Then reload this page.</p>
+  </div>
+
+  <div class="toast" id="toast" role="alert" hidden></div>
+
+  <footer class="footer">
+    Deep Learning final project · State Farm Distracted Driver dataset · A course demo, not a safety system.
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

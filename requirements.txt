@@ -7,3 +7,7 @@ matplotlib
 scikit-learn
 jupyter
 pytest
+fastapi
+uvicorn
+python-multipart
+httpx
