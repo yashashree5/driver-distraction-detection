@@ -350,7 +350,7 @@ noise, so H1 is well supported.
 
 \textbf{The MobileNetV2 mismatch.} Its result file records 80.0\% test accuracy, but one notebook
 summary shows 77.0\%. Drive holds 11 copies of that checkpoint, scoring 83.8--91.9\% on validation,
-so the two numbers most likely come from different copies. \fillin{Update if resolved.}
+so the two numbers most likely come from different copies.
 
 \textbf{Frozen is not a strict linear probe.} The frozen backbones' BatchNorm statistics still
 update during training, which may explain part of their poor transfer.
