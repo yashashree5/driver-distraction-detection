@@ -1,0 +1,392 @@
+\documentclass[conference,10pt]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../../figures/}}
+
+% ---------------------------------------------------------------------------------
+% Fill-in markers. Search this file for \fillin and \placeholder before submitting.
+%   \fillin{...}            red text for a number or sentence that is not known yet
+%   \placeholder{h}{text}   dashed box of height h where a screenshot or figure goes.
+%                           To add the image, replace the whole \placeholder{...}{...} with
+%                           \includegraphics[width=\linewidth]{your_file.png}
+% ---------------------------------------------------------------------------------
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
+\newcommand{\placeholder}[2]{%
+  \begin{tikzpicture}
+    \draw[dashed, gray, rounded corners=3pt] (0,0) rectangle (\linewidth,#1);
+    \node[align=center, text width=0.85\linewidth, font=\footnotesize\itshape, text=gray]
+      at (0.5\linewidth,0.5*#1) {#2};
+  \end{tikzpicture}}
+
+\begin{document}
+
+\title{Random vs.\ Driver-Wise Evaluation for Driver Distraction Detection:\\Frozen and Fine-Tuned CNNs on the State Farm Dataset}
+
+\author{\IEEEauthorblockN{Srinidhi Gowda, Yashashree Shinde, Sreeram Achutuni, Saketh Marru}
+\IEEEauthorblockA{Deep Learning Final Project, San Jos\'e State University\\
+Code: \url{https://github.com/yashashree5/driver-distraction-detection}}}
+
+\maketitle
+
+\begin{abstract}
+Distracted-driver classifiers are often evaluated on random image splits, where frames of the
+same driver appear in both training and test data. We measure how much this overstates
+accuracy on the State Farm Distracted Driver dataset (22,424 images, 26 drivers, ten behaviour
+classes). We compare a from-scratch CNN with ImageNet-pretrained ResNet-18 and MobileNetV2,
+each frozen or fine-tuned. On four held-out test drivers, fine-tuned ResNet-18 is best with
+88.4\% accuracy (macro-F1 0.883), followed by fine-tuned MobileNetV2 (80.0\%) and the
+from-scratch CNN (77.7\%); frozen backbones reach only 42--45\%. On a random split every model
+exceeds 99\%, so leakage inflates test accuracy by 11.0--21.9 points, and most for the
+from-scratch CNN. Grad-CAM heatmaps show \fillin{one-sentence Grad-CAM finding, from notebook 06}.
+We also release an interactive web demo that classifies an uploaded image and shows its
+Grad-CAM explanation.
+\end{abstract}
+
+\begin{IEEEkeywords}
+driver distraction, data leakage, subject-wise evaluation, transfer learning, Grad-CAM
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+Driver distraction is a leading cause of road accidents, and a camera that recognises texting,
+phone calls or reaching behind could warn the driver in time. The State Farm Distracted Driver
+Detection dataset~\cite{statefarm} is the standard benchmark for this task: side-view dashboard
+images labeled with ten behaviours. Its images are frames from short videos of 26 drivers, so
+consecutive images of one driver are nearly identical. If the images are split at random, the
+test set contains near-copies of training images, and a model can score well by recognising the
+driver, clothing and car interior instead of the behaviour. This is a form of data
+leakage~\cite{kapoor}. A deployed system will always see new drivers, so the number that matters
+is accuracy on drivers the model never saw.
+
+We ask: \emph{how large is the accuracy gap between a random split and a driver-wise split, and
+does it differ between a from-scratch CNN and ImageNet-pretrained models?} We test three
+hypotheses: (H1) every model scores substantially higher on a random split; (H2) fine-tuned
+pretrained backbones generalise to new drivers better than a from-scratch CNN; (H3) the
+from-scratch CNN gains most from leakage. Grad-CAM~\cite{gradcam} then shows \emph{where} the
+models look, to check whether they use the driver's hands and head.
+
+Our contributions are: (1) a controlled comparison of five models on one fixed driver-wise split
+and one random split with identical settings; (2) a measurement of leakage inflation per model;
+(3) Grad-CAM analysis of correct and wrong predictions on unseen drivers; (4) an open-source
+pipeline with 94 unit tests and an interactive web demo.
+
+%=====================================================================
+\section{Related Work}
+Since the Kaggle competition~\cite{statefarm}, CNN classifiers for driver posture have mostly
+fine-tuned ImageNet models~\cite{imagenet}. Abouelnaga \emph{et al.}~\cite{auc} introduced the AUC
+Distracted Driver dataset, whose test drivers are separate from its training drivers, and
+reported a weighted ensemble of CNNs; Eraqi \emph{et al.}~\cite{eraqi} extended this with a
+genetically weighted ensemble. Many State Farm results, by contrast, use random splits of the
+labeled images. Kapoor and Narayanan~\cite{kapoor} survey leakage across machine learning,
+including non-independent train and test samples, as here. We use standard
+architectures~\cite{resnet,mobilenetv2} and Grad-CAM~\cite{gradcam}; our focus is the evaluation
+protocol rather than a new model.
+
+%=====================================================================
+\section{Data and Splits}
+\textbf{Dataset.} The labeled State Farm set has 22,424 RGB images of 640$\times$480 pixels from
+26 drivers (346--1,237 images each). The ten classes are c0 safe driving, c1/c3 texting with the
+right/left hand, c2/c4 phone call right/left, c5 operating the radio, c6 drinking, c7 reaching
+behind, c8 hair and makeup, and c9 talking to the passenger. Classes are nearly balanced (1,911 to
+2,489 images), so always guessing the largest class scores 11.1\%. All files decode correctly, and
+none are byte-identical, but frames within a driver are near-duplicates.
+
+\textbf{Splits.} Both split files have the same sizes: 15,568 train, 3,414 validation and 3,442
+test images. The \emph{driver-wise} split puts 18 drivers in training, four in validation (p021,
+p035, p041, p045) and four in test (p024, p042, p047, p050); no driver is in two parts. The
+held-out drivers were chosen from 2,000 random draws (seed 42) to best match the target image
+share and class mix, without using any model output. The \emph{random} split is stratified by
+class, so all 26 drivers appear in every part.
+
+\textbf{Preprocessing.} Images are resized to 224$\times$224 and normalised with ImageNet
+statistics. Training images get a random resized crop (scale 0.8--1.0), rotation of up to
+$\pm10^\circ$ and colour jitter of 0.2. We do not flip horizontally, because a flip turns
+right-hand classes into left-hand ones.
+
+%=====================================================================
+\section{Methods}
+\subsection{Models}
+The \textbf{baseline CNN} has four blocks of two 3$\times$3 convolution--BatchNorm--ReLU layers
+followed by max-pooling (32, 64, 128 and 256 channels), global average pooling, dropout 0.5 and a
+linear layer: 1,175,786 parameters, trained from scratch. \textbf{ResNet-18}~\cite{resnet}
+(11.2\,M parameters) and \textbf{MobileNetV2}~\cite{mobilenetv2} (2.2\,M) start from ImageNet
+weights with a new ten-way head. Each is trained \emph{frozen} (only the head: 5,130 and 12,810
+trainable parameters) or \emph{fine-tuned} (all layers, with the backbone at 10\% of the head's
+learning rate).
+
+\subsection{Training and evaluation}
+Every run uses AdamW~\cite{adamw} (learning rate $10^{-3}$, weight decay $10^{-4}$), a cosine
+schedule~\cite{sgdr}, batch size 32, cross-entropy loss, at most 15 epochs, and early stopping with
+patience 5 on validation accuracy, keeping the best checkpoint. The seed is 42 throughout, and no
+hyperparameters were tuned. Fig.~\ref{fig:pipe} shows the pipeline. The primary metric is accuracy
+on the held-out test drivers; we also report macro-F1, log loss and per-driver accuracy. Epochs and
+checkpoints are selected on validation only. Our training script evaluated the test set at the end
+of each run, but those numbers were never used to choose anything.
+
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[node distance=2.5mm, box/.style={draw, rounded corners=2pt,
+  align=center, font=\footnotesize, minimum height=10mm, inner sep=3pt}, >={Stealth[length=2mm]}]
+\node[box] (a) {Split file\\driver-wise\\or random};
+\node[box, right=of a] (b) {Resize 224\\normalise\\augment};
+\node[box, right=of b] (c) {Baseline /\\ResNet-18 /\\MobileNetV2};
+\node[box, right=of c] (d) {AdamW, cosine\\early stop\\on val acc};
+\node[box, right=of d] (e) {Metrics,\\Grad-CAM,\\web demo};
+\foreach \u/\v in {a/b,b/c,c/d,d/e} \draw[->] (\u) -- (\v);
+\end{tikzpicture}}
+\caption{Pipeline shared by every run. Only the split file and the model change.}
+\label{fig:pipe}
+\end{figure}
+
+\subsection{Grad-CAM}
+For an image and a class $c$ with score $y^c$, Grad-CAM~\cite{gradcam} takes the activation maps
+$A^k$ of the last convolutional stage and weights each channel by its average gradient:
+\begin{equation}
+\alpha_k^c = \frac{1}{Z}\sum_{i,j}\frac{\partial y^c}{\partial A^k_{ij}},\qquad
+L^c = \mathrm{ReLU}\Big(\sum_k \alpha_k^c A^k\Big).
+\end{equation}
+$L^c$ is upsampled bilinearly to 224$\times$224 and scaled to $[0,1]$. We use the last
+convolutional block of the baseline (14$\times$14), \texttt{layer4} of ResNet-18 (7$\times$7) and
+the last feature block of MobileNetV2 (7$\times$7). Gradients are taken with respect to the
+activations only, so the weights are never changed, and frozen models work as well.
+
+To put a number on the heatmaps, we define the \emph{driver share}: the fraction of a heatmap's total
+mass inside a fixed box around the driver's seat (\fillin{box coordinates, e.g.\ x 20--150, y 30--224
+of 224}), which covers \fillin{xx}\% of the image. A heatmap spread evenly would score that
+fraction; one centred on the driver scores higher. We compute it on 30 test images per class
+(300 per model).
+
+%=====================================================================
+\section{Results}
+\subsection{Experiments 1--2: models on unseen drivers}
+Table~\ref{tab:main} gives the driver-wise results and Fig.~\ref{fig:curves} the learning curves.
+Fine-tuned ResNet-18 is best on both validation (94.1\%) and test (88.4\%), 10.7 test points above
+the from-scratch baseline; fine-tuned MobileNetV2 is 2.3 points above it. This supports H2,
+although with one seed the MobileNetV2 margin is not reliable. Frozen backbones are far worse than
+the baseline: their training accuracy rises to 83--85\% while validation stays near 55--59\%, so
+ImageNet features alone do not separate these postures. Every model scores 6--17 points lower on the
+test drivers than on the validation drivers, which shows how much four drivers per part vary.
+
+\begin{table}[t]
+\centering
+\caption{Driver-wise split (seed 42, one run each). Best epoch chosen on validation accuracy.}
+\label{tab:main}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+Model & Params & Epoch & Val acc & Test acc & Test F1 & Test loss\\
+\midrule
+Baseline (scratch) & 1.18\,M & 10/15 & 0.877 & 0.777 & 0.781 & 0.685\\
+ResNet-18 frozen & 5.1\,K$^\dagger$ & 9/14 & 0.551 & 0.446 & 0.433 & 1.704\\
+\textbf{ResNet-18 fine-tuned} & 11.2\,M & 14/15 & \textbf{0.941} & \textbf{0.884} & \textbf{0.883} & \textbf{0.553}\\
+MobileNetV2 frozen & 12.8\,K$^\dagger$ & 13/15 & 0.590 & 0.422 & 0.393 & 1.732\\
+MobileNetV2 fine-tuned & 2.24\,M & 9/14 & 0.903 & 0.800$^\ast$ & 0.808 & 0.779\\
+\bottomrule
+\multicolumn{7}{l}{$^\dagger$Trainable. $^\ast$One notebook summary shows 0.770; see Section~\ref{sec:limits}.}
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{driverwise_curves.png}
+\caption{Train and validation accuracy per epoch on the driver-wise split; the dot marks the selected epoch.}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Experiment 3: random vs.\ driver-wise split}
+We retrained the baseline and both fine-tuned models on the random split with identical settings
+(Table~\ref{tab:leak}, Fig.~\ref{fig:split}). On drivers seen in training, all three reach
+99.4--99.7\% test accuracy and are indistinguishable. On unseen drivers they lose 11.0--21.9 points
+and differ clearly, supporting H1. The from-scratch baseline gains the most from leakage (+21.9),
+supporting H3: without pretrained features it can rely most on memorising drivers and scenery.
+Leakage also makes training look easy: random-split ResNet-18 peaked at epoch 3 and stopped early
+at epoch 8.
+
+\begin{table}[t]
+\centering
+\caption{Test accuracy on the random and driver-wise splits. Inflation = random $-$ driver-wise, in points.}
+\label{tab:leak}
+\begin{tabular}{lccc}
+\toprule
+Model & Driver-wise & Random & Inflation\\
+\midrule
+Baseline CNN & 0.777 & 0.996 & +21.9\\
+ResNet-18, fine-tuned & 0.884 & 0.994 & +11.0\\
+MobileNetV2, fine-tuned & 0.800 & 0.997 & +19.7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{split_comparison.png}
+\caption{Test accuracy of the same models on the random split (seen drivers) and the driver-wise split (unseen drivers).}
+\label{fig:split}
+\end{figure}
+
+\subsection{Error analysis}
+The baseline's test accuracy is 83--93\% for three test drivers but 47.5\% for p050, so one driver
+dominates its error. Its weakest class is c9 talking to the passenger (recall 0.40), mostly
+predicted as c7 reaching behind or c8 hair and makeup. For fine-tuned ResNet-18 on the validation
+drivers (Fig.~\ref{fig:cm}), the weakest classes are c9 (F1 0.806), c8 (0.898), c0 (0.901) and c5
+(0.902). The most common mistakes are c5 radio $\to$ c9 (43 images), c0 $\to$ c8 (28), c9 $\to$ c0
+(21) and c9 $\to$ c7 (19). These classes share a head turned to the right with empty or nearly
+empty hands, so only head direction and small hand movements separate them.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{resnet18_fine_tuned_driverwise_val_confusion.png}
+\caption{Fine-tuned ResNet-18, normalised confusion matrix on the validation drivers.}
+\label{fig:cm}
+\end{figure}
+
+\subsection{Experiment 4: Grad-CAM}
+Fig.~\ref{fig:gradcam} compares the Grad-CAM heatmaps of \fillin{the baseline,} fine-tuned ResNet-18
+and the random-split ResNet-18 on the same unseen-driver images. \fillin{Describe what the best model
+attends to per class: e.g.\ the phone and hand for c1--c4, the radio for c5, the cup and mouth for c6,
+the head for c9.} \fillin{Describe what happens on mistakes: e.g.\ c9 confused with c0 when the
+heatmap sits on the head rather than the passenger side.} Table~\ref{tab:focus} gives the driver
+share. \fillin{State whether the random-split model's driver share is lower than the driver-wise
+model's, and whether wrong predictions have a lower driver share than correct ones.}
+
+\begin{figure*}[t]
+\centering
+\placeholder{7.5cm}{Grad-CAM comparison figure: \texttt{gradcam\_comparison.png} from notebook 06
+(one test image per class, one column per model). Replace this box with
+\texttt{\textbackslash includegraphics[width=\textbackslash linewidth]\{gradcam\_comparison.png\}}
+after copying the file to \texttt{figures/}.}
+\caption{Grad-CAM on unseen test drivers. Each row is one test image; each column is one model.
+Red regions raised the predicted class's score most. Titles are green for correct and red for wrong predictions.}
+\label{fig:gradcam}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Driver share of the Grad-CAM heatmap on 300 unseen-driver test images (higher = more attention on the driver). A uniform heatmap scores \fillin{xx}.}
+\label{tab:focus}
+\begin{tabular}{lccc}
+\toprule
+Model & All & Correct & Wrong\\
+\midrule
+Baseline CNN & \fillin{--} & \fillin{--} & \fillin{--}\\
+ResNet-18 ft, driver-wise & \fillin{--} & \fillin{--} & \fillin{--}\\
+ResNet-18 ft, random split & \fillin{--} & \fillin{--} & \fillin{--}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Model size and speed}
+On a Colab CPU (two threads, batch size 1), one image takes 158.9\,ms with the baseline, 82.3\,ms with
+ResNet-18 and 34.9\,ms with MobileNetV2. MobileNetV2 has five times fewer parameters than ResNet-18 and
+is 2.4 times faster, at a cost of 8.4 test points. The baseline is slowest despite having the fewest
+parameters: it keeps full-resolution 3$\times$3 convolutions until its first pooling layer, which costs
+about 2.6 billion multiply-adds per image, against 1.8 billion for ResNet-18~\cite{resnet}.
+
+%=====================================================================
+\section{Interactive Demo}
+To make the models usable outside notebooks, we built a local web application (Fig.~\ref{fig:ui}).
+A FastAPI~\cite{fastapi} server loads any checkpoint written by our training script, and a
+single-page front end in plain HTML, CSS and JavaScript lets the user drag, choose or paste an image.
+For each image the page shows:
+\begin{itemize}
+\item the predicted behaviour, a ``distracted'' or ``attentive'' label and the confidence;
+\item the probabilities of all ten classes, sorted;
+\item the Grad-CAM heatmap over the image, with original, overlay and heatmap views and an opacity slider.
+\end{itemize}
+Clicking any class recomputes the heatmap for that class, so the user can see what in the image
+supports an alternative answer (Fig.~\ref{fig:ui2}). A menu switches between models and shows each
+model's recorded accuracy on unseen drivers. The server applies exactly the test-time preprocessing
+of the training pipeline, so the demo's predictions match the evaluation. After the first request
+loads a model, one prediction with its heatmap takes \fillin{xx}\,ms on \fillin{hardware}.
+
+\begin{figure*}[t]
+\centering
+\placeholder{8.5cm}{UI screenshot 1: the main view after uploading a test-driver image
+(image with Grad-CAM overlay on the left; prediction, class probabilities and model card on the right).}
+\caption{The web demo: prediction, confidence, class probabilities and Grad-CAM for an image of an unseen driver.}
+\label{fig:ui}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\placeholder{5cm}{UI screenshot 2: the heatmap for a class other than the top prediction, after clicking it in the class list.}
+\caption{Explaining a non-top class: the heatmap shows the evidence for \fillin{class} in the same image.}
+\label{fig:ui2}
+\end{figure}
+
+%=====================================================================
+\section{Discussion and Limitations}
+\label{sec:limits}
+\textbf{Single seed and few drivers.} Each configuration was trained once, with seed 42, on one
+driver partition. Differences of a few points, such as MobileNetV2 against the baseline, may not
+hold up across seeds, and the 6--17 point gap between validation and test drivers shows that four
+drivers per part give noisy estimates. The leakage gap (11--22 points) is much larger than this
+noise, so H1 is well supported.
+
+\textbf{The MobileNetV2 mismatch.} Its result file records 80.0\% test accuracy, but one notebook
+summary shows 77.0\%. Drive holds 11 copies of that checkpoint, scoring 83.8--91.9\% on validation,
+so the two numbers most likely come from different copies. \fillin{Update if resolved.}
+
+\textbf{Frozen is not a strict linear probe.} The frozen backbones' BatchNorm statistics still
+update during training, which may explain part of their poor transfer.
+
+\textbf{Grad-CAM limits.} The heatmaps come from 7$\times$7 maps (14$\times$14 for the baseline), so
+they localise only coarsely, and the driver box is a fixed rectangle rather than a segmentation.
+\fillin{Note here if the baseline checkpoint was not available for Grad-CAM.}
+
+\textbf{Not a safety system.} The demo is a course project. It has been tested only on State Farm
+images, which come from one camera position in one kind of car.
+
+%=====================================================================
+\section{Conclusion}
+A random split makes every model on State Farm look nearly perfect (above 99\%) and hides real
+differences between them. With whole drivers held out, accuracy falls by 11--22 points, and the
+from-scratch CNN, which gains most from leakage, falls furthest. Fine-tuning an ImageNet-pretrained
+ResNet-18 gives the best accuracy on new drivers (88.4\%), while frozen ImageNet features are not
+enough. \fillin{One sentence on what Grad-CAM showed.} Distracted-driver models should therefore always
+be evaluated on held-out drivers. Natural next steps are more seeds and driver partitions, BatchNorm
+in eval mode for the frozen models, and testing on images from other cars and cameras.
+
+%=====================================================================
+\section*{Team Contributions}
+\begin{center}
+\footnotesize
+\begin{tabular}{p{0.24\linewidth}p{0.66\linewidth}}
+\toprule
+Member & Contribution\\
+\midrule
+S.~Gowda & EDA, split search, data loaders, unit tests\\
+S.~Achutuni & Baseline CNN, training loop, evaluation code, Experiment 1\\
+Y.~Shinde & Transfer models, Colab pipeline, Experiments 2--3, progress checks\\
+S.~Marru & Grad-CAM (Experiment 4), error analysis, interactive web demo\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{Assistance Disclosure}
+We used Claude (Anthropic), an AI assistant, to help write the Grad-CAM module, the web demo, the
+progress-check notebook and unit tests, and to draft and edit this report. All experiments were run
+by the team, and every number was copied from our result files and notebook outputs and checked by
+the team.
+
+\begin{thebibliography}{10}
+\bibitem{statefarm} State Farm, ``State Farm Distracted Driver Detection,'' Kaggle, 2016. [Online]. Available: \url{https://www.kaggle.com/competitions/state-farm-distracted-driver-detection}
+\bibitem{kapoor} S. Kapoor and A. Narayanan, ``Leakage and the reproducibility crisis in machine-learning-based science,'' \emph{Patterns}, vol.~4, no.~9, 2023.
+\bibitem{auc} Y. Abouelnaga, H. M. Eraqi, and M. N. Moustafa, ``Real-time distracted driver posture classification,'' in \emph{NeurIPS Workshop on Machine Learning for Intelligent Transportation Systems}, 2018.
+\bibitem{eraqi} H. M. Eraqi, Y. Abouelnaga, M. H. Saad, and M. N. Moustafa, ``Driver distraction identification with an ensemble of convolutional neural networks,'' \emph{Journal of Advanced Transportation}, 2019.
+\bibitem{imagenet} J. Deng, W. Dong, R. Socher, L.-J. Li, K. Li, and L. Fei-Fei, ``ImageNet: A large-scale hierarchical image database,'' in \emph{Proc. CVPR}, 2009, pp. 248--255.
+\bibitem{resnet} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. CVPR}, 2016, pp. 770--778.
+\bibitem{mobilenetv2} M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, and L.-C. Chen, ``MobileNetV2: Inverted residuals and linear bottlenecks,'' in \emph{Proc. CVPR}, 2018, pp. 4510--4520.
+\bibitem{gradcam} R. R. Selvaraju, M. Cogswell, A. Das, R. Vedantam, D. Parikh, and D. Batra, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proc. ICCV}, 2017, pp. 618--626.
+\bibitem{adamw} I. Loshchilov and F. Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. ICLR}, 2019.
+\bibitem{sgdr} I. Loshchilov and F. Hutter, ``SGDR: Stochastic gradient descent with warm restarts,'' in \emph{Proc. ICLR}, 2017.
+\bibitem{fastapi} S. Ram\'irez, ``FastAPI,'' 2018. [Online]. Available: \url{https://fastapi.tiangolo.com}
+\end{thebibliography}
+
+\end{document}
