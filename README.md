@@ -50,10 +50,13 @@ split that holds out whole drivers.
 ├── results/           one JSON per run: args, per-epoch history, test metrics
 ├── figures/           every plot that goes in the slides
 ├── tests/             unit tests (pytest)
+├── reports/
+│   ├── progress_report/              progress report (IEEE LaTeX + PDF)
+│   ├── final_report/                 final IEEE report (LaTeX + PDF), draft
+│   └── final_presentation/           final slides (.pptx), draft
 ├── data/              NOT in git: the dataset (see below)
 └── checkpoints/       NOT in git: saved models live in the shared Drive
 ```
-
 
 ## Status
 
@@ -63,6 +66,26 @@ split that holds out whole drivers.
 | 2 | Transfer learning | All 4 runs done on the driver-wise split (1 seed); confusion matrix for the best model in notebook 03 |
 | 3 | Random vs driver-wise split | Baseline and both fine-tuned models done on the random split (1 seed); notebook 04 |
 | 4 | Grad-CAM | Code, tests and notebook 06 ready; figures pending a Colab run on the real checkpoints |
+| – | Web demo | Done (`app/`); not yet tried with the trained checkpoints |
+| – | Final report and slides | Drafts in `reports/`; Grad-CAM results and UI screenshots still to add |
+
+### Final report and slides
+
+- `reports/final_report/final_report.tex` (IEEE conference format) covers Experiments 1–4 and the
+  web demo. Build the PDF from that folder with `tectonic final_report.tex` or `pdflatex`. Figures
+  are read from `figures/`.
+- `reports/final_presentation/final_presentation.pptx` has 16 slides with speaker notes.
+
+Still to do in both:
+
+1. Run `notebooks/06_gradcam.ipynb` and copy `gradcam_comparison.png` into `figures/`. It goes in
+   report Fig. 5 and on slide 12.
+2. Fill in the Grad-CAM findings and the driver-share table (Table III) from the notebook's output.
+   In the report, every gap is red `[...]` text; search the `.tex` for `\fillin`. On slide 12 the
+   gaps are orange "[fill in]" text.
+3. Add two UI screenshots: the main view after uploading an image, and the view after clicking a
+   class other than the top one. They go in report Figs. 6–7 and on slides 13–14, replacing the
+   dashed boxes. Also add the demo's time per image, which the page shows under the image.
 
 ## Results so far
 
