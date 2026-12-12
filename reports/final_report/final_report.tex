@@ -323,20 +323,19 @@ Clicking any class recomputes the heatmap for that class, so the user can see wh
 supports an alternative answer (Fig.~\ref{fig:ui2}). A menu switches between models and shows each
 model's recorded accuracy on unseen drivers. The server applies exactly the test-time preprocessing
 of the training pipeline, so the demo's predictions match the evaluation. After the first request
-loads a model, one prediction with its heatmap takes \fillin{xx}\,ms on \fillin{hardware}.
+loads a model, one prediction with its heatmap takes about 16\,ms (median of 20 requests, excluding image decoding and PNG encoding) on an Apple M2 laptop through PyTorch's MPS backend.
 
 \begin{figure*}[t]
 \centering
-\placeholder{8.5cm}{UI screenshot 1: the main view after uploading a test-driver image
-(image with Grad-CAM overlay on the left; prediction, class probabilities and model card on the right).}
-\caption{The web demo: prediction, confidence, class probabilities and Grad-CAM for an image of an unseen driver.}
+\includegraphics[width=0.9\textwidth]{demo_main.png}
+\caption{The web demo with the driver-wise fine-tuned ResNet-18 on an image of test driver p024: ``texting (right)'' at 99.8\% confidence, with the Grad-CAM peak on the phone and right hand.}
 \label{fig:ui}
 \end{figure*}
 
 \begin{figure}[t]
 \centering
-\placeholder{5cm}{UI screenshot 2: the heatmap for a class other than the top prediction, after clicking it in the class list.}
-\caption{Explaining a non-top class: the heatmap shows the evidence for \fillin{class} in the same image.}
+\includegraphics[width=\linewidth]{demo_target.png}
+\caption{Explaining a non-top class. For an image of test driver p047 predicted as ``operating radio'' (90.3\%), clicking ``talking to passenger'' (3.7\%) moves the heatmap onto the driver's face, torso and right forearm.}
 \label{fig:ui2}
 \end{figure}
 
