@@ -65,27 +65,27 @@ split that holds out whole drivers.
 | 1 | Baseline CNN | Done on the driver-wise split (1 seed) |
 | 2 | Transfer learning | All 4 runs done on the driver-wise split (1 seed); confusion matrix for the best model in notebook 03 |
 | 3 | Random vs driver-wise split | Baseline and both fine-tuned models done on the random split (1 seed); notebook 04 |
-| 4 | Grad-CAM | Code, tests and notebook 06 ready; figures pending a Colab run on the real checkpoints |
+| 4 | Grad-CAM | Done for both fine-tuned ResNet-18 models (driver-wise and random split); notebook 06 run on Colab. Baseline skipped: no checkpoint in Drive |
 | – | Web demo | Done (`app/`); not yet tried with the trained checkpoints |
-| – | Final report and slides | Drafts in `reports/`; Grad-CAM results and UI screenshots still to add |
+| – | Final report and slides | Drafts in `reports/`, Grad-CAM results included; UI screenshots still to add |
 
 ### Final report and slides
 
 - `reports/final_report/final_report.tex` (IEEE conference format) covers Experiments 1–4 and the
   web demo. Build the PDF from that folder with `tectonic final_report.tex` or `pdflatex`. Figures
   are read from `figures/`.
+- `reports/final_report/Group7_Final_Report.tex` (and `.pdf`) is the revised progress-report text,
+  retitled "Final Report". It does not yet cover Experiment 4 or the web demo.
 - `reports/final_presentation/final_presentation.pptx` has 16 slides with speaker notes.
 
-Still to do in both:
+Still to do:
 
-1. Run `notebooks/06_gradcam.ipynb` and copy `gradcam_comparison.png` into `figures/`. It goes in
-   report Fig. 5 and on slide 12.
-2. Fill in the Grad-CAM findings and the driver-share table (Table III) from the notebook's output.
-   In the report, every gap is red `[...]` text; search the `.tex` for `\fillin`. On slide 12 the
-   gaps are orange "[fill in]" text.
-3. Add two UI screenshots: the main view after uploading an image, and the view after clicking a
+1. Add two UI screenshots: the main view after uploading an image, and the view after clicking a
    class other than the top one. They go in report Figs. 6–7 and on slides 13–14, replacing the
-   dashed boxes. Also add the demo's time per image, which the page shows under the image.
+   dashed boxes.
+2. In `final_report.tex`, fill the three remaining red `[...]` gaps (search for `\fillin`): the
+   demo's time per image (shown on the page under the image), the class named in the Fig. 7
+   caption, and whether the MobileNetV2 0.800 vs 0.770 mismatch is resolved.
 
 ## Results so far
 
@@ -259,6 +259,37 @@ python gradcam.py --checkpoint checkpoints/baseline_driverwise.pt \
 `notebooks/06_gradcam.ipynb` does the same on Colab from the Drive checkpoints. It also measures how
 much of each heatmap falls on the driver region, to test whether the random-split model looks at the
 scenery more than the driver-wise one (the Experiment 3 story).
+
+### Results (notebook 06, test drivers of the driver-wise split)
+
+![Grad-CAM comparison](figures/gradcam_comparison.png)
+
+Each group of three: the image, fine-tuned ResNet-18 trained on the driver-wise split, and the same
+model trained on the random split.
+
+- The driver-wise model looks at the evidence for each class: the phone and hands for texting, the
+  hand at the head for a phone call, the cup for drinking, the dashboard for the radio. Its least
+  confident answers are c4 phone call (left) (50%) and c8 hair and makeup (55%), where the heatmap
+  sits on the arm and wheel.
+- The random-split model looks at the same places, but with 99–100% confidence, because it trained
+  on these drivers.
+
+Driver share (fraction of the heatmap inside a box around the driver, 300 test images per model;
+an even spread scores 0.503):
+
+| ResNet-18 fine-tuned | Accuracy | All | Correct | Wrong |
+|---|---|---|---|---|
+| Driver-wise split | 0.863 | 0.694 | 0.694 | 0.688 |
+| Random split | 1.000 | 0.687 | 0.687 | – |
+
+The two models are nearly equal, so leakage shows up as overconfidence on familiar drivers, not as
+attention to the background. Caveats:
+
+- The baseline was skipped because `baseline_driverwise.pt` is not in Drive.
+- The Drive copy of `resnet18_fine_tuned_driverwise.pt` scores 0.877 on test, not the recorded 0.884.
+  It is a different saved copy from the same run.
+- The driver box cuts off the hands on the wheel and the radio, so texting (0.53–0.57) and radio
+  (0.56) get the lowest driver share.
 
 ## Web demo
 

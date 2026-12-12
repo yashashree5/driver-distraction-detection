@@ -43,7 +43,9 @@ each frozen or fine-tuned. On four held-out test drivers, fine-tuned ResNet-18 i
 88.4\% accuracy (macro-F1 0.883), followed by fine-tuned MobileNetV2 (80.0\%) and the
 from-scratch CNN (77.7\%); frozen backbones reach only 42--45\%. On a random split every model
 exceeds 99\%, so leakage inflates test accuracy by 11.0--21.9 points, and most for the
-from-scratch CNN. Grad-CAM heatmaps show \fillin{one-sentence Grad-CAM finding, from notebook 06}.
+from-scratch CNN. Grad-CAM heatmaps show that the fine-tuned ResNet-18 attends to the evidence for
+each behaviour (the phone, hands, cup or radio). The same model trained on the random split
+attends to almost the same regions, only with near-certain confidence.
 We also release an interactive web demo that classifies an uploaded image and shows its
 Grad-CAM explanation.
 \end{abstract}
@@ -157,10 +159,9 @@ the last feature block of MobileNetV2 (7$\times$7). Gradients are taken with res
 activations only, so the weights are never changed, and frozen models work as well.
 
 To put a number on the heatmaps, we define the \emph{driver share}: the fraction of a heatmap's total
-mass inside a fixed box around the driver's seat (\fillin{box coordinates, e.g.\ x 20--150, y 30--224
-of 224}), which covers \fillin{xx}\% of the image. A heatmap spread evenly would score that
-fraction; one centred on the driver scores higher. We compute it on 30 test images per class
-(300 per model).
+mass inside a fixed box around the driver's seat ($x$ 20--150, $y$ 30--224 in the 224$\times$224
+input), which covers 50\% of the image. A heatmap spread evenly would score 0.503; one centred on the
+driver scores higher. We compute it on 30 test images per class (300 per model).
 
 %=====================================================================
 \section{Results}
@@ -231,6 +232,7 @@ MobileNetV2, fine-tuned & 0.800 & 0.997 & +19.7\\
 \end{figure}
 
 \subsection{Error analysis}
+\label{sec:errors}
 The baseline's test accuracy is 83--93\% for three test drivers but 47.5\% for p050, so one driver
 dominates its error. Its weakest class is c9 talking to the passenger (recall 0.40), mostly
 predicted as c7 reaching behind or c8 hair and makeup. For fine-tuned ResNet-18 on the validation
@@ -247,37 +249,55 @@ empty hands, so only head direction and small hand movements separate them.
 \end{figure}
 
 \subsection{Experiment 4: Grad-CAM}
-Fig.~\ref{fig:gradcam} compares the Grad-CAM heatmaps of \fillin{the baseline,} fine-tuned ResNet-18
-and the random-split ResNet-18 on the same unseen-driver images. \fillin{Describe what the best model
-attends to per class: e.g.\ the phone and hand for c1--c4, the radio for c5, the cup and mouth for c6,
-the head for c9.} \fillin{Describe what happens on mistakes: e.g.\ c9 confused with c0 when the
-heatmap sits on the head rather than the passenger side.} Table~\ref{tab:focus} gives the driver
-share. \fillin{State whether the random-split model's driver share is lower than the driver-wise
-model's, and whether wrong predictions have a lower driver share than correct ones.}
+Fig.~\ref{fig:gradcam} compares two fine-tuned ResNet-18 models on the same unseen-driver images:
+one trained on the driver-wise split and one trained on the random split. The baseline is not
+included because its checkpoint is missing from our shared folder. The driver-wise checkpoint we
+explained scores 87.7\% on the test drivers rather than the recorded 88.4\%: it is a different saved
+copy from the same run (Section~\ref{sec:limits}).
+
+\textbf{The driver-wise model looks at the right evidence.} For texting (c1, c3) the heatmap
+centres on the phone and hands, for a right-hand phone call (c2) on the hand at the head, for the
+radio (c5) on the dashboard to the driver's right, for drinking (c6) on the cup and mouth, and for
+reaching behind (c7) on the turned torso and arm. Its least confident answers are c4 phone call
+(left), at 50\%, and c8 hair and makeup, at 55\%. In both, the heatmap sits on the arm and steering
+wheel more than on the phone or the face, which matches the head-turn confusions in
+Section~\ref{sec:errors}.
+
+\textbf{The random-split model looks at the same places.} Its heatmaps are nearly identical to the
+driver-wise model's, but it is 99--100\% confident on every image, because it trained on these
+drivers. Table~\ref{tab:focus} confirms this: both models put about 69\% of the heatmap mass on
+the driver, against 50\% for an even spread, and the difference between them (0.007) is negligible.
+Leakage therefore does not show up as attention to the background. It shows up as overconfidence on
+familiar drivers. For the driver-wise model, correct and wrong predictions also have the same driver
+share (0.694 vs.\ 0.688). By class, the share is highest for c2 phone call (right) (0.863) and c7
+reaching behind (0.798), and lowest for c3 texting (left) (0.532), c5 radio (0.558) and c1 texting
+(right) (0.571). Those three classes have their evidence near the steering wheel and dashboard, at
+the edge of or outside the driver box, so a low share does not mean the model looked at the
+background.
 
 \begin{figure*}[t]
 \centering
-\placeholder{7.5cm}{Grad-CAM comparison figure: \texttt{gradcam\_comparison.png} from notebook 06
-(one test image per class, one column per model). Replace this box with
-\texttt{\textbackslash includegraphics[width=\textbackslash linewidth]\{gradcam\_comparison.png\}}
-after copying the file to \texttt{figures/}.}
-\caption{Grad-CAM on unseen test drivers. Each row is one test image; each column is one model.
-Red regions raised the predicted class's score most. Titles are green for correct and red for wrong predictions.}
+\includegraphics[width=\linewidth]{gradcam_comparison.png}
+\caption{Grad-CAM on one unseen-driver test image per class (c0--c4 left, c5--c9 right). In each
+group of three: the image, fine-tuned ResNet-18 trained on the driver-wise split, and the same model
+trained on the random split. Titles give the prediction and its confidence. Red regions raised the
+predicted class's score most.}
 \label{fig:gradcam}
 \end{figure*}
 
 \begin{table}[t]
 \centering
-\caption{Driver share of the Grad-CAM heatmap on 300 unseen-driver test images (higher = more attention on the driver). A uniform heatmap scores \fillin{xx}.}
+\caption{Driver share of the Grad-CAM heatmap on 300 test images of unseen drivers (higher = more of
+the heatmap on the driver). A uniform heatmap scores 0.503.}
 \label{tab:focus}
-\begin{tabular}{lccc}
+\begin{tabular}{lcccc}
 \toprule
-Model & All & Correct & Wrong\\
+ResNet-18 ft & Acc. & All & Correct & Wrong\\
 \midrule
-Baseline CNN & \fillin{--} & \fillin{--} & \fillin{--}\\
-ResNet-18 ft, driver-wise & \fillin{--} & \fillin{--} & \fillin{--}\\
-ResNet-18 ft, random split & \fillin{--} & \fillin{--} & \fillin{--}\\
+Driver-wise split & 0.863 & 0.694 & 0.694 & 0.688\\
+Random split$^\ast$ & 1.000 & 0.687 & 0.687 & --\\
 \bottomrule
+\multicolumn{5}{l}{\footnotesize $^\ast$Trained on these drivers, so it makes no mistakes here.}
 \end{tabular}
 \end{table}
 
@@ -337,8 +357,11 @@ so the two numbers most likely come from different copies. \fillin{Update if res
 update during training, which may explain part of their poor transfer.
 
 \textbf{Grad-CAM limits.} The heatmaps come from 7$\times$7 maps (14$\times$14 for the baseline), so
-they localise only coarsely, and the driver box is a fixed rectangle rather than a segmentation.
-\fillin{Note here if the baseline checkpoint was not available for Grad-CAM.}
+they localise only coarsely. The driver box is a fixed rectangle, not a segmentation: it covers the
+head and torso but cuts off the hands on the wheel and the radio. The baseline checkpoint is missing
+from our shared folder, so Grad-CAM covers only the two ResNet-18 models. The driver-wise ResNet-18
+copy we explained scores 87.7\% on the test drivers, not the 88.4\% in Table~\ref{tab:main}: Drive
+holds one saved copy per improved epoch, and this is not the exact one behind the recorded result.
 
 \textbf{Not a safety system.} The demo is a course project. It has been tested only on State Farm
 images, which come from one camera position in one kind of car.
@@ -349,7 +372,8 @@ A random split makes every model on State Farm look nearly perfect (above 99\%) 
 differences between them. With whole drivers held out, accuracy falls by 11--22 points, and the
 from-scratch CNN, which gains most from leakage, falls furthest. Fine-tuning an ImageNet-pretrained
 ResNet-18 gives the best accuracy on new drivers (88.4\%), while frozen ImageNet features are not
-enough. \fillin{One sentence on what Grad-CAM showed.} Distracted-driver models should therefore always
+enough. Grad-CAM shows that the fine-tuned model bases its decisions on the phone, hands, cup or
+radio, and that a leaked model attends to the same places, only with misplaced certainty. Distracted-driver models should therefore always
 be evaluated on held-out drivers. Natural next steps are more seeds and driver partitions, BatchNorm
 in eval mode for the frozen models, and testing on images from other cars and cameras.
 
